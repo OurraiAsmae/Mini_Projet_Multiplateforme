@@ -13,15 +13,23 @@ export const initDatabase = async () => {
       updated_at TEXT NOT NULL
     );
   `);
+
+    try {
+    await database.execAsync(`ALTER TABLE notes ADD COLUMN drawing TEXT DEFAULT '';`);
+    console.log('✅ Colonne drawing ajoutée');
+  } catch (e) {
+    // L'erreur est normale si la colonne existe déjà — on l'ignore
+  }
+ 
   console.log('✅ Base de données initialisée');
 };
 
-export const addNote = async (title, content) => {
+export const addNote = async (title, content, drawing = '') => {
   const database = await db;
   const now = new Date().toISOString();
   const result = await database.runAsync(
-    'INSERT INTO notes (title, content, created_at, updated_at) VALUES (?, ?, ?, ?)',
-    [title, content, now, now]
+    'INSERT INTO notes (title, content, drawing, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
+    [title, content, drawing, now, now]
   );
   return result.lastInsertRowId;
 };
@@ -36,12 +44,12 @@ export const getNoteById = async (id) => {
   return await database.getFirstAsync('SELECT * FROM notes WHERE id = ?', [id]);
 };
 
-export const updateNote = async (id, title, content) => {
+export const updateNote = async (id, title, content, drawing = '') => {
   const database = await db;
   const now = new Date().toISOString();
   await database.runAsync(
-    'UPDATE notes SET title = ?, content = ?, updated_at = ? WHERE id = ?',
-    [title, content, now, id]
+    'UPDATE notes SET title = ?, content = ?, drawing = ?, updated_at = ? WHERE id = ?',
+    [title, content, drawing, now, id]
   );
 };
 

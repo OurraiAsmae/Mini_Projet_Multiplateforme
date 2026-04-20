@@ -6,13 +6,19 @@ import {
   TouchableOpacity,
   StyleSheet,
   Alert,
+  TextInput,
+  StatusBar,
+  Animated,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { getAllNotes, deleteNote } from '../database/db';
 import { formatDate } from '../utils/formatDate';
+import { Colors, Typography } from '../theme';
 
 export default function HomeScreen({ navigation }) {
   const [notes, setNotes] = useState([]);
+  const [search, setSearch] = useState('');
+  const fabScale = new Animated.Value(1);
 
   const loadNotes = async () => {
     const allNotes = await getAllNotes();
@@ -23,6 +29,12 @@ export default function HomeScreen({ navigation }) {
     const unsubscribe = navigation.addListener('focus', loadNotes);
     return unsubscribe;
   }, [navigation]);
+
+  const filteredNotes = notes.filter(
+    (n) =>
+      n.title.toLowerCase().includes(search.toLowerCase()) ||
+      n.content.toLowerCase().includes(search.toLowerCase())
+  );
 
   const handleDelete = (id) => {
     Alert.alert(
@@ -42,54 +54,107 @@ export default function HomeScreen({ navigation }) {
     );
   };
 
-  const renderNote = ({ item }) => (
+  const onFabPressIn = () =>
+    Animated.spring(fabScale, { toValue: 0.9, useNativeDriver: true }).start();
+  const onFabPressOut = () =>
+    Animated.spring(fabScale, { toValue: 1, useNativeDriver: true }).start();
+
+  const getPreviewLines = (content) => content?.split('\n').slice(0, 2).join(' ') || '';
+
+  const renderNote = ({ item, index }) => (
     <TouchableOpacity
       style={styles.noteCard}
       onPress={() => navigation.navigate('NoteDetail', { note: item })}
+      activeOpacity={0.7}
     >
-      <View style={styles.noteHeader}>
-        <Text style={styles.noteTitle} numberOfLines={1}>
-          {item.title}
+      {/* Bande jaune gauche */}
+      <View style={styles.noteAccent} />
+
+      <View style={styles.noteBody}>
+        <View style={styles.noteHeader}>
+          <Text style={styles.noteTitle} numberOfLines={1}>
+            {item.title || 'Sans titre'}
+          </Text>
+          <Text style={styles.noteDate}>{formatDate(item.updated_at)}</Text>
+        </View>
+
+        <Text style={styles.noteContent} numberOfLines={2}>
+          {getPreviewLines(item.content)}
         </Text>
-        <TouchableOpacity onPress={() => handleDelete(item.id)}>
-          <Ionicons name="trash-outline" size={22} color="#ff4444" />
-        </TouchableOpacity>
       </View>
 
-      <Text style={styles.noteContent} numberOfLines={2}>
-        {item.content}
-      </Text>
-
-      <Text style={styles.noteDate}>
-        Modifié le {formatDate(item.updated_at)}
-      </Text>
+      <TouchableOpacity
+        onPress={() => handleDelete(item.id)}
+        style={styles.deleteBtn}
+        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+      >
+        <Ionicons name="trash-outline" size={18} color={Colors.textTertiary} />
+      </TouchableOpacity>
     </TouchableOpacity>
   );
 
   return (
     <View style={styles.container}>
-      {notes.length === 0 ? (
+      <StatusBar barStyle="light-content" />
+
+      {/* Header */}
+      <View style={styles.header}>
+        <Text style={styles.headerTitle}>Notes</Text>
+        <Text style={styles.headerCount}>
+          {notes.length} {notes.length === 1 ? 'note' : 'notes'}
+        </Text>
+      </View>
+
+      {/* Barre de recherche */}
+      <View style={styles.searchContainer}>
+        <Ionicons name="search" size={16} color={Colors.textSecondary} style={styles.searchIcon} />
+        <TextInput
+          style={styles.searchInput}
+          placeholder="Rechercher"
+          placeholderTextColor={Colors.textSecondary}
+          value={search}
+          onChangeText={setSearch}
+          clearButtonMode="while-editing"
+        />
+      </View>
+
+      {/* Liste ou état vide */}
+      {filteredNotes.length === 0 ? (
         <View style={styles.emptyContainer}>
-          <Ionicons name="book-outline" size={80} color="#ccc" />
-          <Text style={styles.emptyText}>Aucune note pour le moment</Text>
-          <Text style={styles.emptySubText}>Appuyez sur + pour ajouter une note</Text>
+          <View style={styles.emptyIconWrap}>
+            <Ionicons name="document-text-outline" size={44} color={Colors.yellow} />
+          </View>
+          <Text style={styles.emptyText}>
+            {search ? 'Aucun résultat' : 'Aucune note'}
+          </Text>
+          <Text style={styles.emptySubText}>
+            {search
+              ? 'Essayez un autre mot-clé'
+              : 'Appuyez sur + pour créer votre première note'}
+          </Text>
         </View>
       ) : (
         <FlatList
-          data={notes}
+          data={filteredNotes}
           keyExtractor={(item) => item.id.toString()}
           renderItem={renderNote}
           contentContainerStyle={styles.list}
+          showsVerticalScrollIndicator={false}
         />
       )}
 
-      {/* Bouton Flottant */}
-      <TouchableOpacity
-        style={styles.fab}
-        onPress={() => navigation.navigate('NoteForm')}
-      >
-        <Ionicons name="add" size={28} color="#fff" />
-      </TouchableOpacity>
+      {/* Bouton flottant */}
+      <Animated.View style={[styles.fab, { transform: [{ scale: fabScale }] }]}>
+        <TouchableOpacity
+          style={styles.fabInner}
+          onPress={() => navigation.navigate('NoteForm')}
+          onPressIn={onFabPressIn}
+          onPressOut={onFabPressOut}
+          activeOpacity={1}
+        >
+          <Ionicons name="pencil" size={24} color={Colors.background} />
+        </TouchableOpacity>
+      </Animated.View>
     </View>
   );
 }
@@ -97,73 +162,146 @@ export default function HomeScreen({ navigation }) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f8f9fa',
+    backgroundColor: Colors.background,
   },
-  list: {
-    padding: 15,
+
+  // Header
+  header: {
+    paddingHorizontal: 20,
+    paddingTop: 44,
+    paddingBottom: 8,
   },
-  noteCard: {
-    backgroundColor: '#fff',
-    padding: 15,
+  headerTitle: {
+    ...Typography.largeTitle,
+    color: Colors.yellow,
+  },
+  headerCount: {
+    ...Typography.footnote,
+    color: Colors.textSecondary,
+    marginTop: 2,
+  },
+
+  // Recherche
+  searchContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: Colors.surface,
     borderRadius: 12,
+    marginHorizontal: 16,
     marginBottom: 12,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
+    paddingHorizontal: 12,
+    height: 40,
+  },
+  searchIcon: {
+    marginRight: 8,
+  },
+  searchInput: {
+    flex: 1,
+    ...Typography.subhead,
+    color: Colors.textPrimary,
+    height: 40,
+  },
+
+  // Liste
+  list: {
+    paddingHorizontal: 16,
+    paddingBottom: 100,
+  },
+
+  // Carte note
+  noteCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: Colors.surface,
+    borderRadius: 14,
+    marginBottom: 10,
+    overflow: 'hidden',
+  },
+  noteAccent: {
+    width: 4,
+    height: '100%',
+    backgroundColor: Colors.yellow,
+  },
+  noteBody: {
+    flex: 1,
+    paddingVertical: 14,
+    paddingHorizontal: 14,
   },
   noteHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 8,
+    marginBottom: 5,
   },
   noteTitle: {
-    fontSize: 18,
-    fontWeight: 'bold',
+    ...Typography.headline,
+    color: Colors.textPrimary,
     flex: 1,
-    marginRight: 10,
-  },
-  noteContent: {
-    fontSize: 15,
-    color: '#555',
-    marginBottom: 10,
-    lineHeight: 20,
+    marginRight: 8,
   },
   noteDate: {
-    fontSize: 12,
-    color: '#888',
+    ...Typography.caption,
+    color: Colors.textTertiary,
+    flexShrink: 0,
   },
-  fab: {
-    position: 'absolute',
-    bottom: 25,
-    right: 25,
-    width: 60,
-    height: 60,
-    backgroundColor: '#007AFF',
-    borderRadius: 30,
-    justifyContent: 'center',
-    alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 5,
-    elevation: 8,
+  noteContent: {
+    ...Typography.footnote,
+    color: Colors.textSecondary,
+    lineHeight: 18,
   },
+  deleteBtn: {
+    paddingHorizontal: 14,
+    paddingVertical: 14,
+  },
+
+  // État vide
   emptyContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
+    paddingHorizontal: 40,
+  },
+  emptyIconWrap: {
+    width: 80,
+    height: 80,
+    backgroundColor: Colors.yellowDim,
+    borderRadius: 24,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 20,
   },
   emptyText: {
-    fontSize: 20,
-    color: '#666',
-    marginTop: 20,
+    ...Typography.title3,
+    color: Colors.textPrimary,
+    textAlign: 'center',
   },
   emptySubText: {
-    fontSize: 16,
-    color: '#999',
+    ...Typography.subhead,
+    color: Colors.textSecondary,
+    textAlign: 'center',
     marginTop: 8,
+    lineHeight: 22,
+  },
+
+  // FAB
+  fab: {
+    position: 'absolute',
+    bottom: 30,
+    right: 24,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: Colors.yellow,
+    shadowColor: Colors.yellow,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.4,
+    shadowRadius: 10,
+    elevation: 10,
+  },
+  fabInner: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderRadius: 28,
   },
 });
